@@ -1,15 +1,29 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
-const API = 'http://localhost:8000';
+const API = process.env.NEXT_PUBLIC_API_URL ?? '';
+
+interface CostStats {
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_cost_usd: number;
+}
+
+interface OutboxRow {
+  id: number;
+  service: string;
+  status: string;
+  retries: number;
+  created: string;
+}
 
 export default function CostDashboard() {
-  const [data,    setData]    = useState<any>(null);
-  const [outbox,  setOutbox]  = useState<any[]>([]);
+  const [data,    setData]    = useState<CostStats | null>(null);
+  const [outbox,  setOutbox]  = useState<OutboxRow[]>([]);
   const [retrying,setRetrying]= useState(false);
   const [msg,     setMsg]     = useState('');
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const [cRes, oRes] = await Promise.all([
         fetch(`${API}/api/costs/dashboard`),
@@ -18,11 +32,26 @@ export default function CostDashboard() {
       setData(await cRes.json());
       setOutbox(await oRes.json());
     } catch {
-      setMsg('⚠ Backend unavailable.');
+      setMsg('⚠ Gateway API unavailable.');
     }
-  };
+  }, []);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch(`${API}/api/costs/dashboard`).then(r => r.json()),
+      fetch(`${API}/api/sheets/outbox`).then(r => r.json()),
+    ])
+      .then(([cData, oData]) => {
+        if (!active) return;
+        setData(cData);
+        setOutbox(Array.isArray(oData) ? oData : []);
+      })
+      .catch(() => {
+        if (active) setMsg('⚠ Gateway API unavailable.');
+      });
+    return () => { active = false; };
+  }, []);
 
   const retryOutbox = async () => {
     setRetrying(true); setMsg('');
@@ -79,7 +108,7 @@ export default function CostDashboard() {
               </tr>
             </thead>
             <tbody>
-              {outbox.map((item: any) => (
+              {outbox.map((item) => (
                 <tr key={item.id}>
                   <td>{item.id}</td>
                   <td><span className="badge badge-blue">{item.service}</span></td>

@@ -1,7 +1,23 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
-const API = 'http://localhost:8000';
+const API = process.env.NEXT_PUBLIC_API_URL ?? '';
+
+interface CalendarEventItem {
+  id: number;
+  title: string;
+  meeting_type: string;
+  start_time: string;
+  end_time: string;
+  reminder_minutes: number;
+  attendees?: string[];
+}
+
+interface NoteEntry {
+  id: number;
+  title: string;
+  content: string;
+}
 
 type Tab = 'events' | 'notes';
 
@@ -18,14 +34,24 @@ export default function CalendarPanel() {
   const [eReminder, setEReminder]= useState(15);
   const [eLoading,  setELoading] = useState(false);
   const [eMsg,      setEMsg]     = useState('');
-  const [events,    setEvents]   = useState<any[]>([]);
+  const [events,    setEvents]   = useState<CalendarEventItem[]>([]);
 
   // -- Note form
   const [nTitle, setNTitle] = useState('');
   const [nBody,  setNBody]  = useState('');
   const [nLoading,setNLoad] = useState(false);
   const [nMsg,   setNMsg]   = useState('');
-  const [notes,  setNotes]  = useState<any[]>([]);
+  const [notes,  setNotes]  = useState<NoteEntry[]>([]);
+
+  useEffect(() => {
+    Promise.all([
+      fetch(`${API}/api/calendar/events`).then(r => r.json()).catch(() => ({ events: [] })),
+      fetch(`${API}/api/calendar/notes`).then(r => r.json()).catch(() => ({ notes: [] })),
+    ]).then(([evRes, nRes]) => {
+      if (Array.isArray(evRes?.events)) setEvents(evRes.events);
+      if (Array.isArray(nRes?.notes)) setNotes(nRes.notes);
+    });
+  }, []);
 
   const scheduleEvent = async () => {
     if (!eTitle || !eStart || !eEnd) { setEMsg('Title, start and end time are required.'); return; }
@@ -128,7 +154,7 @@ export default function CalendarPanel() {
                 <div key={ev.id} style={{ padding:'10px 0', borderTop:'1px solid var(--border)' }}>
                   <div style={{ fontWeight:500 }}>{ev.title} <span className={`badge ${ev.meeting_type === 'online' ? 'badge-blue' : 'badge-gray'}`}>{ev.meeting_type}</span></div>
                   <div style={{ fontSize:12, color:'var(--text-secondary)' }}>{ev.start_time} → {ev.end_time} · Reminder: {ev.reminder_minutes}m</div>
-                  {ev.attendees?.length > 0 && <div style={{ fontSize:12 }}>{ev.attendees.join(', ')}</div>}
+                  {(ev.attendees?.length ?? 0) > 0 && <div style={{ fontSize:12 }}>{ev.attendees!.join(', ')}</div>}
                 </div>
               ))}
             </div>

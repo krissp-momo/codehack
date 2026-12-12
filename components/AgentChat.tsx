@@ -1,7 +1,8 @@
 'use client';
 import { useState, useRef, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 
-const API = 'http://localhost:8000';
+const API = process.env.NEXT_PUBLIC_API_URL ?? '';
 
 const SUGGESTIONS = [
   { icon: '🎙️', text: 'I just had a call with Rahul from ABC Corp, schedule a follow-up next Tuesday and log it' },
@@ -80,7 +81,8 @@ export default function AgentChat() {
   const [stats,    setStats]    = useState({ input:0, output:0, cost:0, outbox:0 });
 
   const bottomRef  = useRef<HTMLDivElement>(null);
-  const recRef     = useRef<SpeechRecognition | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recRef     = useRef<any>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior:'smooth' }); }, [msgs]);
 
@@ -95,11 +97,14 @@ export default function AgentChat() {
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
   useEffect(() => {
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const w = window as any;
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SR) return;
     const rec = new SR();
     rec.lang = 'hi-IN';
-    rec.onresult = (e: SpeechRecognitionEvent) => setInput(p => (p+' '+e.results[0][0].transcript).trim());
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rec.onresult = (e: any) => setInput(p => (p+' '+e.results[0][0].transcript).trim());
     rec.onend = () => setListening(false);
     recRef.current = rec;
   }, []);
@@ -135,24 +140,35 @@ export default function AgentChat() {
         if (done) break;
         for (const line of dec.decode(value).split('\n')) {
           if (!line.startsWith('data:')) continue;
-          let ev: any;
+          let ev: {
+            type?: string;
+            intent?: string;
+            steps?: Step[];
+            id?: string;
+            step?: string;
+            status?: string;
+            message?: string;
+            note?: string;
+            text?: string;
+            data?: Record<string, string | null>;
+          };
           try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
 
-          if (ev.type === 'plan') {
-            const steps: Step[] = ev.steps.map((s:any) => ({...s, status:'pending'}));
+          if (ev.type === 'plan' && ev.steps) {
+            const steps: Step[] = ev.steps.map((s) => ({...s, status:'pending'}));
             patchMsg(thinkId, { id:planId, type:'plan', intent:ev.intent, steps });
-          } else if (ev.type === 'step_start') {
+          } else if (ev.type === 'step_start' && ev.id) {
             patchStep(planId, ev.id, { status:'running' });
-          } else if (ev.type === 'step_result') {
+          } else if (ev.type === 'step_result' && ev.id) {
             if (ev.status === 'needs_verification') {
               patchStep(planId, ev.id, { status:'verify', note:ev.message });
               setMsgs(p => [...p, { id:ev.id+'_v', role:'agent', type:'verify', data:ev.data, text:ev.message }]);
             } else {
-              patchStep(planId, ev.id, { status:ev.status, note:ev.message });
+              patchStep(planId, ev.id, { status:(ev.status as StepStatus) ?? 'done', note:ev.message });
             }
           } else if (ev.type === 'dag_event') {
             const st: StepStatus = ev.status==='done'||ev.status==='done_via_fallback'?'done':ev.status==='buffered'?'buffered':ev.status==='failed'?'failed':'running';
-            patchStep(planId, ev.step??ev.id, { status:st, note:ev.note });
+            patchStep(planId, ev.step??ev.id??'', { status:st, note:ev.note });
           } else if (ev.type === 'done') {
             setMsgs(p => [...p, { id:uid+'_done', role:'agent', type:'text', text:ev.text }]);
             fetchStats();
@@ -160,7 +176,7 @@ export default function AgentChat() {
         }
       }
     } catch {
-      patchMsg(thinkId, { type:'text', text:'⚠ Backend unreachable. Make sure the Python server is running on :8000' });
+      patchMsg(thinkId, { type:'text', text:'⚠ Gateway API unreachable. Please retry.' });
     } finally { setLoading(false); }
   };
 
@@ -230,8 +246,13 @@ export default function AgentChat() {
             <div style={{ width:7, height:7, borderRadius:'50%', background:'#22c55e', boxShadow:'0 0 8px #22c55e' }} />
             Agent is ready
           </div>
-          <div style={{ fontSize:11, color:'#444', background:'#161616', border:'1px solid #222', borderRadius:20, padding:'2px 10px' }}>
-            Coders · Tic Tech Toe '26
+          <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+            <Link href="/dashboard" style={{ fontSize:11.5, color:'#ccc', background:'#1a1a1a', border:'1px solid #2a2a2a', borderRadius:20, padding:'4px 12px', textDecoration:'none' }}>
+              ⚙ Tools &amp; Cost Dashboard
+            </Link>
+            <div style={{ fontSize:11, color:'#444', background:'#161616', border:'1px solid #222', borderRadius:20, padding:'2px 10px' }}>
+              Coders · Tic Tech Toe &apos;26
+            </div>
           </div>
         </div>
 
@@ -291,12 +312,10 @@ export default function AgentChat() {
 
 function MsgRow({ msg, onApprove }: { msg: Msg; onApprove: (id:string, data:Record<string,string>)=>void }) {
   const isUser = msg.role === 'user';
-  const [fields, setFields] = useState<Record<string,string>>({});
+  const [fields, setFields] = useState<Record<string,string>>(() =>
+    msg.data ? Object.fromEntries(Object.entries(msg.data).map(([k,v])=>[k,v??''])) : {}
+  );
   const [approved, setApproved] = useState(false);
-
-  useEffect(() => {
-    if (msg.data) setFields(Object.fromEntries(Object.entries(msg.data).map(([k,v])=>[k,v??''])));
-  }, [msg.data]);
 
   return (
     <div style={{ display:'flex', gap:12, maxWidth:840, alignSelf: isUser?'flex-end':'flex-start', flexDirection: isUser?'row-reverse':'row', animation:'fadeUp 0.2s ease' }}>

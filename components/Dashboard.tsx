@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import EmailPanel    from './EmailPanel';
 import OtterPanel    from './OtterPanel';
 import CalendarPanel from './CalendarPanel';
@@ -32,6 +33,9 @@ export default function Dashboard() {
           </div>
         ))}
         <div className="sidebar-label" style={{ marginTop: 'auto' }}>System</div>
+        <Link href="/" className="nav-item" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <span>💬</span><span>Agent Chat</span>
+        </Link>
         <div className="nav-item" onClick={() => setActive('costs')}>
           <span>💡</span><span>Token Usage</span>
         </div>
@@ -44,7 +48,7 @@ export default function Dashboard() {
             {TABS.find(t => t.id === active)?.label ?? 'Dashboard'}
           </span>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            Coders · Tic Tech Toe '26 · PS-6
+            Coders · Tic Tech Toe &apos;26 · PS-6
           </span>
         </div>
 

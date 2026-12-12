@@ -9,21 +9,31 @@ interface Props {
 export default function VoiceInput({ onResult, label = 'Voice Input' }: Props) {
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState('');
-  const [supported, setSupported]   = useState(true);
-  const recRef = useRef<SpeechRecognition | null>(null);
+  const [supported] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const w = window as any;
+    return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recRef = useRef<any>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) { setSupported(false); return; }
+    if (!SR) return;
 
     const rec = new SR();
     rec.continuous      = false;
     rec.interimResults  = true;
     rec.lang            = 'hi-IN'; // Hindi + English fallback
 
-    rec.onresult = (e: SpeechRecognitionEvent) => {
-      const text = Array.from(e.results)
-        .map(r => r[0].transcript)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rec.onresult = (e: any) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const text = Array.from(e.results as any)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .map((r: any) => r[0].transcript)
         .join('');
       setTranscript(text);
     };
@@ -57,7 +67,7 @@ export default function VoiceInput({ onResult, label = 'Voice Input' }: Props) {
       </button>
       {transcript && (
         <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontStyle: 'italic' }}>
-          "{transcript}"
+          &ldquo;{transcript}&rdquo;
         </span>
       )}
     </div>

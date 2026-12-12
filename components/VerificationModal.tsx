@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import WorkflowStream from './WorkflowStream';
 
-const API = 'http://localhost:8000';
+const API = process.env.NEXT_PUBLIC_API_URL ?? '';
 
 interface ExtractedField {
   [key: string]: string | null;

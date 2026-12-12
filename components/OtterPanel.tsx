@@ -3,7 +3,7 @@ import { useState } from 'react';
 import VoiceInput from './VoiceInput';
 import VerificationModal from './VerificationModal';
 
-const API = 'http://localhost:8000';
+const API = process.env.NEXT_PUBLIC_API_URL ?? '';
 
 export default function OtterPanel() {
   const [title,    setTitle]   = useState('');
@@ -11,7 +11,7 @@ export default function OtterPanel() {
   const [text,     setText]    = useState('');
   const [loading,  setLoading] = useState(false);
   const [error,    setError]   = useState('');
-  const [modal, setModal]      = useState<null | { extracted: any; costEstimate: any; source: string }>(null);
+  const [modal, setModal]      = useState<null | { extracted: Record<string, string | null>; costEstimate: Record<string, string | number>; source: string }>(null);
 
   const handleVoice = (t: string) => setText(prev => prev + ' ' + t);
 
@@ -32,7 +32,7 @@ export default function OtterPanel() {
       const data = await res.json();
       setModal({ extracted: data.extracted, costEstimate: data.cost_estimate, source: 'otter_transcript' });
     } catch {
-      setError('Backend unavailable. Make sure the Python server is running on :8000');
+      setError('Gateway API unavailable. Please retry.');
     } finally {
       setLoading(false);
     }
